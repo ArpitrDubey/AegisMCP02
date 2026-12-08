@@ -1,0 +1,3 @@
+@echo off
+echo Generating self-signed TLS cert and starting AegisMCP02 over HTTPS...
+python desktop_app.py --serve --ssl

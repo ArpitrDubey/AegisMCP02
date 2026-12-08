@@ -1,0 +1,43 @@
+app_name: AegisMCP02
+version: "1.0.0"
+host: "0.0.0.0"
+port: 8000
+lan_token: "aegismcp02-lan-token-8f4e2b91c0d3"
+db_path: "data/aegismcp02.db"
+
+tls:
+  enabled: false
+  cert_path: "data/cert.pem"
+  key_path: "data/key.pem"
+
+fusion:
+  fusion_mode: "weighted"  # weighted | max | rule_dominant
+  weights:
+    rule: 0.6
+    ml: 0.4
+
+hitl:
+  ttl_seconds: 120
+  sweep_interval_seconds: 5
+  rate_limit_per_min: 10
+
+ml:
+  model_path: "backend/models/classifier.joblib"
+  model_card_path: "backend/models/model_card.json"
+  drift_threshold: 0.2
+  drift_window_size: 25
+
+privacy:
+  screen_capture_processes:
+    - "obs64.exe"
+    - "obs32.exe"
+    - "snippingtool.exe"
+    - "screenclippinghost.exe"
+    - "sharex.exe"
+    - "camtasia.exe"
+    - "bandicam.exe"
+    - "fraps.exe"
+    - "ffmpeg.exe"
+    - "loom.exe"
+    - "greenshot.exe"
+    - "lightshot.exe"

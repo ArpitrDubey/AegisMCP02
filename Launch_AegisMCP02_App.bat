@@ -1,0 +1,3 @@
+@echo off
+echo Starting AegisMCP02 Zero-Trust MCP Firewall...
+python desktop_app.py

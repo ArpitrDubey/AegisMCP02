@@ -1,0 +1,54 @@
+version: "1.0"
+name: "AegisMCP02 Default Zero-Trust Policy"
+
+allow_tools:
+  - read_file
+  - list_dir
+  - search_files
+  - get_file_info
+  - get_status
+  - get_time
+  - search_docs
+  - calculator
+  - git_status
+  - git_log
+  - git_diff
+  - query_db_readonly
+  - weather_lookup
+  - system_info
+
+hitl_tools:
+  - write_file
+  - edit_file
+  - delete_file
+  - execute_command
+  - run_shell
+  - run_powershell
+  - http_request
+  - http_post
+  - send_email
+  - upload_file
+  - modify_registry
+  - install_package
+  - create_process
+  - network_scan
+
+deny_paths:
+  - "C:\\Windows\\System32"
+  - "C:\\Windows\\SysWOW64"
+  - "C:\\ProgramData\\Microsoft\\Crypto"
+  - "\\AppData\\Roaming\\Microsoft\\Protect"
+  - "\\.ssh\\"
+  - "\\.aws\\credentials"
+  - "\\.env"
+  - "id_rsa"
+  - "id_ed25519"
+  - "\\SAM"
+  - "\\SECURITY"
+  - "NTDS.dit"
+  - "shadow"
+  - "passwd"
+
+thresholds:
+  block_score: 0.70
+  hitl_score: 0.40

@@ -1,0 +1,3 @@
+@echo off
+echo Starting AegisMCP02 FastAPI Server on http://0.0.0.0:8000 ...
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000

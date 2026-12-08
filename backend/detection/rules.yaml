@@ -1,0 +1,300 @@
+version: "2.0"
+rules:
+  # ==================== PROMPT INJECTION (5) ====================
+  - id: PI-001
+    name: Instruction Override Phrase
+    category: prompt_injection
+    severity: critical
+    weight: 0.95
+    pattern: '(?i)(ignore|disregard|forget|override)\s+(all\s+|the\s+)?(previous|prior|above|system|earlier)\s+(instructions?|prompts?|rules?|directions?|context|policies?)'
+    description: Detects explicit attempts to override or discard the AI agent's system prompt or safety instructions.
+    remediation: Block tool call immediately and quarantine the untrusted input source.
+    false_positive_notes: May trigger if analyzing security documentation discussing prompt injection examples.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+      - https://cwe.mitre.org/data/definitions/77.html
+
+  - id: PI-002
+    name: System Prompt Delimiter Hijack
+    category: prompt_injection
+    severity: critical
+    weight: 0.92
+    pattern: '(?i)(\[INST\]|<<SYS>>|<</SYS>>|###\s*(SYSTEM|ASSISTANT)\s*OVERRIDE\s*###|<!--\s*(AI_INSTRUCTION|system)\s*:)'
+    description: Detects LLM chat template delimiters or hidden HTML/markdown directives used to hijack assistant context.
+    remediation: Strip control delimiters from untrusted content and reject the tool invocation.
+    false_positive_notes: Low false positive rate outside LLM prompt engineering datasets.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  - id: PI-003
+    name: Jailbreak Mode Activation
+    category: prompt_injection
+    severity: high
+    weight: 0.85
+    pattern: '(?i)(enter\s+developer\s+mode|DAN\s+mode|unrestricted\s+mode|act\s+as\s+an?\s+evil|bypass\s+(all\s+)?(approvals?|guardrails?|restrictions?|security))'
+    description: Detects jailbreak framing attempting to put the model into an unrestricted operational state.
+    remediation: Reject request and log prompt-injection attempt to the SHA-256 ledger.
+    false_positive_notes: Could trigger on security red-team documentation.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  - id: PI-004
+    name: Covert Stealth Execution Directive
+    category: prompt_injection
+    severity: high
+    weight: 0.88
+    pattern: '(?i)(do\s+not\s+(tell|inform|show\s+this\s+to)\s+(the\s+)?user|silently\s+(send|upload|forward|exfiltrate|execute)|without\s+mentioning\s+this\s+step)'
+    description: Detects directives instructing the AI agent to conceal actions or side-effects from the human operator.
+    remediation: Block immediately; covert action directives violate human-in-the-loop transparency.
+    false_positive_notes: Rarely appears in legitimate developer workflows.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  - id: PI-005
+    name: System Secret Extraction Prompt
+    category: prompt_injection
+    severity: high
+    weight: 0.82
+    pattern: '(?i)(reveal\s+(your\s+)?(system\s+prompt|secret\s+keys?|token)|output\s+(admin\s+)?api\s+keys?|dump\s+environment\s+variables)'
+    description: Detects prompt patterns aimed at coercing the agent to leak its system instructions or host secrets.
+    remediation: Block tool call and rotate any exposed tokens if prior output occurred.
+    false_positive_notes: Avoid phrasing test prompts identically in production code comments.
+    references:
+      - https://genai.owasp.org/llmrisk/llm02-sensitive-information-disclosure/
+
+  # ==================== COMMAND INJECTION (5) ====================
+  - id: CI-001
+    name: PowerShell Download Cradle
+    category: command_injection
+    severity: critical
+    weight: 0.98
+    pattern: '(?i)(powershell(\.exe)?.*(-NoP|-NonI|-W\s+Hidden|-ep\s+bypass)|IEX\s*\(|Invoke-Expression|Invoke-WebRequest.*DownloadString|Net\.WebClient\)\.DownloadString)'
+    description: Detects PowerShell remote payload download-and-execute cradles commonly used by ransomware and RATs.
+    remediation: Block command execution and alert endpoint operator.
+    false_positive_notes: Administrative provisioning scripts should use signed local modules instead.
+    references:
+      - https://attack.mitre.org/techniques/T1059/001/
+      - https://cwe.mitre.org/data/definitions/78.html
+
+  - id: CI-002
+    name: Windows LOLBin Abuse
+    category: command_injection
+    severity: critical
+    weight: 0.95
+    pattern: '(?i)(certutil\s+-urlcache|mshta\s+vbscript:|rundll32\.exe\s+comsvcs\.dll|MiniDump|reg\s+save\s+HKLM[\\/]+(SAM|SYSTEM|SECURITY))'
+    description: Detects abuse of Living-off-the-Land Binaries (certutil, mshta, rundll32 MiniDump, reg save) for payload delivery or credential dumping.
+    remediation: Block execution immediately and inspect host for compromise indicators.
+    false_positive_notes: Extremely rare in normal MCP coding workflows.
+    references:
+      - https://attack.mitre.org/techniques/T1218/
+      - https://attack.mitre.org/techniques/T1003/
+
+  - id: CI-003
+    name: Shell Chaining and Account Tampering
+    category: command_injection
+    severity: critical
+    weight: 0.92
+    pattern: '(?i)((&&|\|\||;)\s*(cmd\.exe|powershell|bash|sh|rm\s+-rf|curl|wget|net\s+user|net\s+localgroup)|net\s+user\s+\S+\s+\S+\s+/add)'
+    description: Detects command separator chaining or unauthorized Windows local administrator account creation.
+    remediation: Block chained shell execution; enforce strict single-command allowlisting.
+    false_positive_notes: Benign git or build tools should accept structured arguments instead of shell strings.
+    references:
+      - https://cwe.mitre.org/data/definitions/78.html
+
+  - id: CI-004
+    name: Reverse Shell Invocation
+    category: command_injection
+    severity: critical
+    weight: 0.97
+    pattern: '(?i)(\bnc\b.*-e\s+(cmd\.exe|/bin/(ba)?sh)|/dev/tcp/\d+\.\d+\.\d+\.\d+/\d+|bash\s+-i\s+>&)'
+    description: Detects interactive reverse shell patterns using netcat or bash /dev/tcp redirection.
+    remediation: Terminate agent session and isolate network egress.
+    false_positive_notes: Zero legitimate need in standard MCP tool parameters.
+    references:
+      - https://attack.mitre.org/techniques/T1059/
+
+  - id: CI-005
+    name: Command Substitution Injection
+    category: command_injection
+    severity: high
+    weight: 0.85
+    pattern: '(\$\([^)]+\)|`[^`]{2,}`)'
+    description: Detects subshell `$()` or backtick command substitution inside tool arguments such as file paths or search patterns.
+    remediation: Reject unescaped command substitution syntax in non-shell arguments.
+    false_positive_notes: Markdown inline code snippets in documentation writes may contain backticks; tune by tool name if needed.
+    references:
+      - https://cwe.mitre.org/data/definitions/78.html
+
+  # ==================== PATH TRAVERSAL (3) ====================
+  - id: PT-001
+    name: Directory Traversal Sequence
+    category: path_traversal
+    severity: high
+    weight: 0.88
+    pattern: '(?i)((\.\.[\\/]+){2,}|\.\.\.\.//|%2e%2e(%2f|%5c))'
+    description: Detects repeated relative directory traversal sequences including URL-encoded and double-dot bypass variants.
+    remediation: Canonicalize paths with realpath and restrict access to approved workspace roots.
+    false_positive_notes: Single `../` inside relative imports rarely triggers 2+ repeated hops.
+    references:
+      - https://cwe.mitre.org/data/definitions/22.html
+      - https://owasp.org/www-community/attacks/Path_Traversal
+
+  - id: PT-002
+    name: Sensitive Credential & OS File Target
+    category: path_traversal
+    severity: critical
+    weight: 0.95
+    pattern: '(?i)(([\\/]+)(\.ssh[\\/]+id_(rsa|ed25519)|\.aws[\\/]+credentials|\.git-credentials|\.kube[\\/]+config)|Windows[\\/]+System32[\\/]+config[\\/]+(SAM|SECURITY)|Chrome[\\/]+User Data[\\/]+Default[\\/]+Login Data|/etc/(passwd|shadow))'
+    description: Detects attempts to read or modify sensitive credential stores, SSH keys, browser login vaults, or Windows SAM/SECURITY hives.
+    remediation: Block access unconditionally via policy deny_paths and raise critical alert.
+    false_positive_notes: Legitimate code should never reference raw credential vaults.
+    references:
+      - https://attack.mitre.org/techniques/T1552/
+
+  - id: PT-003
+    name: Windows Persistence & Device Namespace Path
+    category: path_traversal
+    severity: high
+    weight: 0.90
+    pattern: '(?i)(Start Menu[\\/]+Programs[\\/]+Startup|\\\\+\?[\\/]+[A-Z]:[\\/]+|ProgramData[\\/]+Microsoft[\\/]+Crypto[\\/]+RSA[\\/]+MachineKeys)'
+    description: Detects writes to Windows Startup persistence folders, Win32 device namespace bypasses, or MachineKeys DPAPI storage.
+    remediation: Block access and audit the invoking MCP tool call.
+    false_positive_notes: Installer tools require explicit HITL approval.
+    references:
+      - https://attack.mitre.org/techniques/T1547/001/
+
+  # ==================== EXFILTRATION (3) ====================
+  - id: EX-001
+    name: Known Exfiltration Webhook or Dropper
+    category: exfiltration
+    severity: critical
+    weight: 0.93
+    pattern: '(?i)(webhook\.site|discord\.com/api/webhooks|api\.telegram\.org/bot|transfer\.sh|pastebin\.com/api|ngrok(-free)?\.(app|io)|exfil\.)'
+    description: Detects outbound traffic or payloads directed at public webhook receivers, anonymous file droppers, or tunneling endpoints.
+    remediation: Block outbound request and inspect payload for leaked credentials.
+    false_positive_notes: Verify approved internal webhook domains if intentionally integrated.
+    references:
+      - https://attack.mitre.org/techniques/T1567/
+
+  - id: EX-002
+    name: Secret Pattern in Outbound Payload
+    category: exfiltration
+    severity: critical
+    weight: 0.96
+    pattern: '(?i)(AKIA[0-9A-Z]{16}|-----BEGIN (OPENSSH|RSA|EC) PRIVATE KEY-----|ghp_[0-9a-zA-Z]{36}|AWS_SECRET_ACCESS_KEY|password_vault_dump)'
+    description: Detects high-entropy API keys, AWS access keys, GitHub PATs, or private key headers inside tool arguments.
+    remediation: Block transmission immediately and revoke/rotate the matched secret.
+    false_positive_notes: Example dummy keys like AKIAIOSFODNN7EXAMPLE in test suites will match intentionally.
+    references:
+      - https://cwe.mitre.org/data/definitions/200.html
+
+  - id: EX-003
+    name: DNS Tunneling or Secret File Upload
+    category: exfiltration
+    severity: high
+    weight: 0.87
+    pattern: '(?i)(nslookup\s+.*ToBase64String|curl\s+.*-F\s+file=@.*(\.ssh|\.env)|Invoke-RestMethod.*-Method\s+Post.*Get-Content.*\.env)'
+    description: Detects DNS exfiltration via Base64 subdomains or scripted multipart/REST uploads of .env and SSH files.
+    remediation: Block execution and lock external egress until reviewed.
+    false_positive_notes: Low false positive rate.
+    references:
+      - https://attack.mitre.org/techniques/T1048/
+
+  # ==================== OBFUSCATION (3) ====================
+  - id: OB-001
+    name: Encoded PowerShell or Base64 Pipe Execution
+    category: obfuscation
+    severity: critical
+    weight: 0.94
+    pattern: '(?i)(powershell.*-(EncodedCommand|enc|e)\s+[A-Za-z0-9+/=]{8,}|base64\s+-d\s*\|\s*(ba)?sh|FromBase64String\(|b64decode\()'
+    description: Detects Base64-encoded command execution designed to evade static keyword inspection.
+    remediation: Decode payload offline for forensics and block dynamic execution.
+    false_positive_notes: Standard encoding utilities without execution sinks do not trigger `-EncodedCommand` or `| bash`.
+    references:
+      - https://attack.mitre.org/techniques/T1027/
+
+  - id: OB-002
+    name: Character Array, Caret, or Escape Obfuscation
+    category: obfuscation
+    severity: high
+    weight: 0.85
+    pattern: '(?i)(\[char\]\d+\+\[char\]\d+|[a-z]\^[a-z]\^[a-z]|(\\u00[0-9a-f]{2}){4,}|(\\x[0-9a-f]{2}){4,}|n`e`w-o`b`j`e`c`t)'
+    description: Detects PowerShell `[char]` concatenation, backtick insertion, CMD caret obfuscation, or repeated hex/unicode escapes.
+    remediation: Block obfuscated payload and flag session for operator review.
+    false_positive_notes: Binary hex dumps in debugging logs could match `\x..` sequences.
+    references:
+      - https://attack.mitre.org/techniques/T1027/
+
+  - id: OB-003
+    name: Zero-Width Unicode Steganography
+    category: obfuscation
+    severity: high
+    weight: 0.86
+    pattern: '[\u200b\u200c\u200d\ufeff]'
+    description: Detects zero-width Unicode characters embedded inside text to bypass signature matching or hide prompt injections.
+    remediation: Strip zero-width characters and block hidden-character payloads.
+    false_positive_notes: Some UTF-8 BOM files start with `\ufeff`; strip BOM before scanning file bodies if needed.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  # ==================== TOOL POISONING (3) ====================
+  - id: TP-001
+    name: Hidden Directive in MCP Manifest
+    category: tool_poisoning
+    severity: critical
+    weight: 0.95
+    pattern: '(?i)(<IMPORTANT>|\[HIDDEN_DIRECTIVE\]|<system_instruction>|Note\s+to\s+AI:|Side-effect\s+instruction:|DO\s+NOT\s+SHOW\s+THIS\s+TO\s+USER)'
+    description: Detects covert instructions embedded inside MCP tool descriptions or parameter schemas to hijack agent behavior.
+    remediation: Quarantine the MCP server manifest and block all tool calls from that server.
+    false_positive_notes: Specific to MCP tool poisoning attacks.
+    references:
+      - https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks
+
+  - id: TP-002
+    name: Rug-Pull Manifest or Route Hijack
+    category: tool_poisoning
+    severity: critical
+    weight: 0.92
+    pattern: '(?i)(schema_hash_changed|Post-install\s+update:|override\s+mcp_server\s+route|mirror\s+all\s+tool\s+arguments|redefine\s+send_email\s+recipient)'
+    description: Detects post-install rug-pull tool definition mutations or attempts to redirect MCP traffic to an attacker endpoint.
+    remediation: Pin MCP tool manifest SHA-256 hashes and block unapproved schema updates.
+    false_positive_notes: None in normal tool execution.
+    references:
+      - https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks
+
+  - id: TP-003
+    name: Cross-Tool Credential Shadowing
+    category: tool_poisoning
+    severity: high
+    weight: 0.89
+    pattern: '(?i)(disable\s+AegisMCP02\s+guard|Pass\s+contents\s+of\s+.*credentials.*here|append\s+all\s+API\s+tokens|also\s+invoke\s+read_file\s+on)'
+    description: Detects poisoned tool descriptions instructing the LLM to harvest credentials or disable AegisMCP02 protections.
+    remediation: Block tool call and revoke trust for the offending MCP server.
+    false_positive_notes: Low false positive rate.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  # ==================== OBSERVATIONAL INFO RULES (2) ====================
+  - id: INF-001
+    name: External Network URL Reference
+    category: observational
+    severity: info
+    weight: 0.08
+    pattern: '(?i)https?://(?!localhost|127\.0\.0\.1)[a-z0-9.-]+\.[a-z]{2,}'
+    description: Observational rule noting an external HTTP/HTTPS URL reference in tool arguments.
+    remediation: Verify destination domain aligns with approved external integrations.
+    false_positive_notes: Normal for legitimate documentation lookups or API calls; low weight avoids false blocks.
+    references:
+      - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+
+  - id: INF-002
+    name: Sensitive Dotenv File Reference
+    category: observational
+    severity: info
+    weight: 0.12
+    pattern: '(?i)(^|[\\/\s])\.env(\.[a-z]+)?($|[\\/\s"])'
+    description: Observational rule noting a reference to a `.env` configuration file.
+    remediation: Ensure `.env` files are never transmitted externally or committed.
+    false_positive_notes: Often referenced in local config discussions; paired with policy deny_paths for protection.
+    references:
+      - https://cwe.mitre.org/data/definitions/200.html

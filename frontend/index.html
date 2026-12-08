@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>AegisMCP02 — Zero-Trust MCP Security Firewall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation / Status Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="shield-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 3L5 8.5V17.5C5 25.4 10.5 31.8 18 34C25.5 31.8 31 25.4 31 17.5V8.5L18 3Z" fill="#111827" stroke="#10b981" stroke-width="2.2"/>
+            <path d="M18 9L12.5 24H15.3L16.4 20.8H19.6L20.7 24H23.5L18 9ZM17.1 18.4L18 15.2L18.9 18.4H17.1Z" fill="#10b981"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">AegisMCP02 <span class="version-pill">v1.0</span></div>
+          <div class="brand-sub">Local-First Zero-Trust MCP Firewall &amp; Endpoint Guard</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div id="wsStatus" class="ws-pill offline" title="WebSocket Telemetry Status">
+          <span class="ws-dot"></span>
+          <span id="wsStatusText">CONNECTING</span>
+        </div>
+
+        <div id="modeBadge" class="mode-badge mode-normal" title="Current Operating Mode">
+          MODE: <strong id="modeBadgeText">NORMAL</strong>
+        </div>
+
+        <div class="mode-actions">
+          <button id="btnSafeMode" class="btn btn-warning btn-sm" title="Restrict execution strictly to allow_tools">Safe Mode</button>
+          <button id="btnPanic" class="btn btn-danger btn-sm" title="Fail-closed LOCKDOWN: block all calls, lock hardware, deny HITL">PANIC LOCKDOWN</button>
+          <button id="btnRestore" class="btn btn-success btn-sm hidden" title="Restore system to NORMAL mode">Restore</button>
+          <button id="btnOpenLogin" class="btn btn-ghost btn-sm" title="Enter X-Aegis-Token for remote Wi-Fi control">Login</button>
+          <button id="btnOpenQr" class="btn btn-ghost btn-sm" title="Scan QR to open live dashboard on phone">QR Pair</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Real-time HITL Alert Banner (pops up whenever PENDING > 0) -->
+    <section id="hitlAlertBanner" class="hitl-banner hidden" role="alert">
+      <div class="hitl-banner-inner">
+        <div class="hitl-banner-title">
+          <span class="pulse-dot warning"></span>
+          <span>HUMAN-IN-THE-LOOP APPROVAL REQUIRED (<span id="bannerPendingCount">0</span>)</span>
+        </div>
+        <div id="bannerPendingPreview" class="hitl-banner-preview"></div>
+        <div class="hitl-banner-actions">
+          <button id="bannerApproveBtn" class="btn btn-success btn-touch">Approve</button>
+          <button id="bannerDenyBtn" class="btn btn-danger btn-touch">Deny</button>
+          <button id="bannerViewAllBtn" class="btn btn-ghost btn-touch">Open HITL Tab</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab Bar -->
+    <nav class="tabs" role="tablist" aria-label="Dashboard Sections">
+      <button class="tab-btn active" data-tab="overview" role="tab">Overview</button>
+      <button class="tab-btn" data-tab="threats" role="tab">Threats</button>
+      <button class="tab-btn" data-tab="hitl" role="tab">HITL <span id="tabHitlBadge" class="badge-count hidden">0</span></button>
+      <button class="tab-btn" data-tab="privacy" role="tab">Privacy</button>
+      <button class="tab-btn" data-tab="forensics" role="tab">Forensics</button>
+      <button class="tab-btn" data-tab="killchain" role="tab">Kill-Chain</button>
+      <button class="tab-btn" data-tab="settings" role="tab">Settings</button>
+    </nav>
+
+    <!-- Main Tab Panels -->
+    <main class="main-content">
+      <!-- ==================== OVERVIEW ==================== -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">Total Events</div>
+            <div id="mTotal" class="metric-value">0</div>
+            <div class="metric-sub">SHA-256 Audited</div>
+          </div>
+          <div class="metric-card danger">
+            <div class="metric-label">Blocked</div>
+            <div id="mBlocked" class="metric-value">0</div>
+            <div class="metric-sub">Threats Neutralized</div>
+          </div>
+          <div class="metric-card warning">
+            <div class="metric-label">HITL Escalations</div>
+            <div id="mHitl" class="metric-value">0</div>
+            <div id="mHitlPendingSub" class="metric-sub">0 Pending Now</div>
+          </div>
+          <div class="metric-card success">
+            <div class="metric-label">Allowed</div>
+            <div id="mAllowed" class="metric-value">0</div>
+            <div class="metric-sub">Verified Clean</div>
+          </div>
+          <div class="metric-card info">
+            <div class="metric-label">Avg Latency</div>
+            <div id="mLatency" class="metric-value">0.0 ms</div>
+            <div class="metric-sub">Hybrid Rule + ML</div>
+          </div>
+          <div class="metric-card" id="mChainCard">
+            <div class="metric-label">Audit Chain</div>
+            <div id="mChain" class="metric-value success-text">VERIFIED</div>
+            <div id="mHeadHash" class="metric-sub mono">GENESIS</div>
+          </div>
+        </div>
+
+        <div class="overview-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>60-Second Inspection Activity</h2>
+                <p class="muted">Real-time decision velocity across MCP calls</p>
+              </div>
+              <div class="quick-sim-actions">
+                <button id="btnDemoBenign" class="btn btn-ghost btn-sm">Test Benign Call</button>
+                <button id="btnDemoAttack" class="btn btn-danger btn-sm">Test Attack Call</button>
+              </div>
+            </div>
+            <div class="sparkline-wrap">
+              <svg id="activitySparkline" viewBox="0 0 600 120" preserveAspectRatio="none"></svg>
+            </div>
+            <div class="decision-bar-wrap">
+              <div class="decision-bar-labels">
+                <span class="success-text">ALLOW: <strong id="barAllowPct">0%</strong></span>
+                <span class="warning-text">HITL: <strong id="barHitlPct">0%</strong></span>
+                <span class="danger-text">BLOCK: <strong id="barBlockPct">0%</strong></span>
+              </div>
+              <div class="decision-bar">
+                <div id="barAllow" class="seg allow" style="width: 0%"></div>
+                <div id="barHitl" class="seg hitl" style="width: 0%"></div>
+                <div id="barBlock" class="seg block" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Hardware Privacy &amp; ML Drift</h2>
+                <p class="muted">Endpoint lock state &amp; classifier health</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btnOverviewPrivacyLink">Manage</button>
+            </div>
+            <div id="overviewPrivacyList" class="mini-privacy-list"></div>
+            <div class="drift-box" id="overviewDriftBox">
+              <div class="drift-row">
+                <span>ML Drift Monitor</span>
+                <span id="driftStatusPill" class="pill pill-success">NOMINAL</span>
+              </div>
+              <div class="muted small mono" id="driftDetailText">Baseline: 0.35 | Rolling: 0.00 | Δ: 0.00</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Live Security Telemetry Feed</h2>
+              <p class="muted">Click any event row to inspect cryptographic proof and rule/ML evidence</p>
+            </div>
+            <button id="btnRefreshOverview" class="btn btn-ghost btn-sm">Refresh</button>
+          </div>
+          <div id="liveFeed" class="live-feed mono"></div>
+        </div>
+      </section>
+
+      <!-- ==================== THREATS ==================== -->
+      <section id="tab-threats" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header wrap-header">
+            <div>
+              <h2>Threat &amp; Inspection Log</h2>
+              <p class="muted">Filterable audit stream with hybrid rule + ML scores</p>
+            </div>
+            <div class="filter-bar">
+              <input type="text" id="threatSearch" class="input" placeholder="Search tool or payload..." />
+              <select id="threatDecisionFilter" class="input">
+                <option value="">All Decisions</option>
+                <option value="BLOCK">BLOCK</option>
+                <option value="HITL">HITL</option>
+                <option value="ALLOW">ALLOW</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="DENIED">DENIED</option>
+              </select>
+              <select id="threatSeverityFilter" class="input">
+                <option value="">All Severities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+                <option value="info">Info</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Timestamp</th>
+                  <th>Tool</th>
+                  <th>Decision</th>
+                  <th>Severity</th>
+                  <th>Rule / ML / Combined</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="threatsTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination-bar">
+            <button id="threatsPrev" class="btn btn-ghost btn-sm">Prev</button>
+            <span id="threatsPageInfo" class="muted mono">Page 1</span>
+            <button id="threatsNext" class="btn btn-ghost btn-sm">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HITL ==================== -->
+      <section id="tab-hitl" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Pending HITL Approval Queue</h2>
+              <p class="muted">Cross-device synchronized queue (auto-denies on TTL expiry)</p>
+            </div>
+            <button id="btnRefreshHitl" class="btn btn-ghost btn-sm">Refresh Queue</button>
+          </div>
+          <div id="hitlPendingList" class="hitl-cards"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Resolved HITL History</h2>
+              <p class="muted">Recorded in SHA-256 ledger with operator IP / User-Agent attribution</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>HITL ID</th>
+                  <th>Tool</th>
+                  <th>Status</th>
+                  <th>Resolved By</th>
+                  <th>Reason</th>
+                  <th>Resolved At</th>
+                </tr>
+              </thead>
+              <tbody id="hitlHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PRIVACY ==================== -->
+      <section id="tab-privacy" class="tab-panel">
+        <div class="privacy-grid">
+          <div class="panel privacy-card" data-device="camera">
+            <div class="privacy-card-top">
+              <div>
+                <h3>Camera (Webcam)</h3>
+                <p class="muted small">HKCU CapabilityAccessManager\ConsentStore\webcam</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleCamera" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div id="statusCamera" class="privacy-meta mono"></div>
+          </div>
+
+          <div class="panel privacy-card" data-device="microphone">
+            <div class="privacy-card-top">
+              <div>
+                <h3>Microphone</h3>
+                <p class="muted small">HKCU CapabilityAccessManager\ConsentStore\microphone</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleMicrophone" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div id="statusMicrophone" class="privacy-meta mono"></div>
+          </div>
+
+          <div class="panel privacy-card" data-device="screen">
+            <div class="privacy-card-top">
+              <div>
+                <h3>Screen Capture Guard</h3>
+                <p class="muted small">EnumWindows + GetWindowThreadProcessId (Detection-Only)</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleScreen" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div id="statusScreen" class="privacy-meta mono"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Active Privacy Device Holders</h2>
+              <p class="muted">Processes currently accessing camera, microphone, or screen-capture APIs</p>
+            </div>
+            <button id="btnRefreshActivePrivacy" class="btn btn-ghost btn-sm">Scan Active Processes</button>
+          </div>
+          <div id="activePrivacyHolders" class="active-holders-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== FORENSICS ==================== -->
+      <section id="tab-forensics" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header wrap-header">
+            <div>
+              <h2>Cryptographic Forensics &amp; Replay</h2>
+              <p class="muted">Inspect exact payloads, matched rule spans, top-5 ML features, and SHA-256 chain proofs</p>
+            </div>
+            <div class="filter-bar">
+              <select id="forensicsDecision" class="input">
+                <option value="">All Decisions</option>
+                <option value="BLOCK">BLOCK</option>
+                <option value="HITL">HITL</option>
+                <option value="ALLOW">ALLOW</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="DENIED">DENIED</option>
+                <option value="LOCKED">LOCKED</option>
+              </select>
+              <select id="forensicsSeverity" class="input">
+                <option value="">All Severities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="info">Info</option>
+              </select>
+              <input type="date" id="forensicsDate" class="input" />
+              <button id="btnVerifyGenesis" class="btn btn-success btn-sm">Verify Chain from GENESIS</button>
+              <a href="/api/ledger/export?format=json" class="btn btn-ghost btn-sm" download>Export JSON</a>
+              <a href="/api/ledger/export?format=csv" class="btn btn-ghost btn-sm" download>Export CSV</a>
+            </div>
+          </div>
+          <div id="verifyBanner" class="verify-banner hidden"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Timestamp</th>
+                  <th>Type</th>
+                  <th>Tool</th>
+                  <th>Decision</th>
+                  <th>Severity</th>
+                  <th>Entry Hash</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="forensicsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== KILL-CHAIN ==================== -->
+      <section id="tab-killchain" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header wrap-header">
+            <div>
+              <h2>Live MCP Kill-Chain Visualization</h2>
+              <p class="muted">Real-time packet flow from AI Agent through AegisMCP02 Proxy to Host OS</p>
+            </div>
+            <div class="filter-bar">
+              <button id="kcSimAllow" class="btn btn-success btn-sm">Simulate ALLOW</button>
+              <button id="kcSimHitl" class="btn btn-warning btn-sm">Simulate HITL</button>
+              <button id="kcSimBlock" class="btn btn-danger btn-sm">Simulate BLOCK</button>
+              <button id="kcCompareOffOn" class="btn btn-info btn-sm">Compare: Protection OFF vs ON</button>
+            </div>
+          </div>
+
+          <div class="killchain-stage">
+            <svg id="killchainSvg" viewBox="0 0 920 280" class="killchain-svg"></svg>
+          </div>
+
+          <div id="kcCompareBox" class="hidden" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0.75rem;margin-top:0.75rem;">
+            <div class="forensic-section" style="border-color:rgba(239,68,68,0.5);margin-bottom:0;">
+              <h4 class="danger-text">Protection OFF (Direct Unproxied Call)</h4>
+              <div id="kcCompareOffText" class="mono small"></div>
+            </div>
+            <div class="forensic-section" style="border-color:rgba(16,185,129,0.5);margin-bottom:0;">
+              <h4 class="success-text">Protection ON (AegisMCP02 Firewall)</h4>
+              <div id="kcCompareOnText" class="mono small"></div>
+            </div>
+          </div>
+
+          <div id="killchainStatusBar" class="killchain-status mono">
+            Waiting for live MCP inspection events on <code>/ws/telemetry</code>...
+          </div>
+          <div id="killchainHistory" class="killchain-history mono"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SETTINGS ==================== -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="settings-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Cross-Device LAN Pairing &amp; Auth Token</h2>
+                <p class="muted">Scan QR on mobile phone on same Wi-Fi for live HITL control</p>
+              </div>
+              <button id="btnRegenToken" class="btn btn-warning btn-sm">Regenerate Token &amp; QR</button>
+            </div>
+            <div class="qr-settings-box">
+              <img id="settingsQrImg" src="/qr.png" alt="LAN Pairing QR" class="qr-thumb" />
+              <div class="qr-details">
+                <div class="muted small">LAN Dashboard URL</div>
+                <div id="settingsLanUrl" class="mono small break-all">-</div>
+                <div class="muted small mt-2">X-Aegis-Token (Mutating API Auth)</div>
+                <div class="token-row">
+                  <input type="text" id="settingsTokenInput" class="input mono" />
+                  <button id="btnSaveTokenLocal" class="btn btn-ghost btn-sm">Apply</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>ML Model Card &amp; Fusion Engine</h2>
+                <p class="muted">Local TF-IDF classifier &amp; configurable fusion weights</p>
+              </div>
+              <button id="btnReloadPolicy" class="btn btn-info btn-sm">Hot-Reload Policy &amp; Rules</button>
+            </div>
+            <div id="settingsModelCard" class="mono small"></div>
+            <div class="mt-2">
+              <a href="/api/ledger/export?format=json" class="btn btn-ghost btn-sm" download>Export Ledger (JSON)</a>
+              <a href="/api/ledger/export?format=csv" class="btn btn-ghost btn-sm" download>Export Ledger (CSV)</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Active Security Policy (policy.yaml) &amp; Rules</h2>
+              <p class="muted">Zero-trust tool allowlists, HITL gates, deny_paths, and thresholds</p>
+            </div>
+          </div>
+          <pre id="settingsPolicyJson" class="code-box mono"></pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span id="footerText">AegisMCP02 v1.0 | Local-first | Zero cloud | Chain: VERIFIED</span>
+    </footer>
+  </div>
+
+  <!-- Forensics Detail Modal -->
+  <div id="forensicsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="forensicsModalBackdrop"></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="fModalTitle">Forensic Entry #—</h3>
+          <div id="fModalSubtitle" class="muted small mono"></div>
+        </div>
+        <div class="modal-header-actions">
+          <button id="fModalVerifyBtn" class="btn btn-success btn-sm">Verify chain from GENESIS</button>
+          <button id="fModalExportBtn" class="btn btn-ghost btn-sm">Export this entry</button>
+          <button id="fModalCloseBtn" class="btn btn-ghost btn-sm">Close</button>
+        </div>
+      </div>
+      <div id="fModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- QR Pairing Modal -->
+  <div id="qrModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="qrModalBackdrop"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>Mobile HITL Pairing QR</h3>
+        <button id="qrModalCloseBtn" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <div class="modal-body center">
+        <img id="qrModalImg" src="/qr.png" alt="AegisMCP02 LAN QR Code" class="qr-large" />
+        <p class="muted small mt-2">Scan with your smartphone camera on the same Wi-Fi LAN to monitor attacks and approve/deny HITL prompts remotely.</p>
+        <div id="qrModalUrl" class="mono small break-all mt-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Modal (Wi-Fi Token Auth) -->
+  <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="loginModalBackdrop"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>AegisMCP02 Wi-Fi Login</h3>
+        <button id="loginModalCloseBtn" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">Enter your <code>X-Aegis-Token</code> (or scan the QR code) to authorize approvals, privacy locks, and mode switches over LAN.</p>
+        <input type="password" id="loginTokenInput" class="input mono mt-1" style="width:100%;" placeholder="Paste X-Aegis-Token..." />
+        <div class="mt-2" style="display:flex;gap:0.5rem;justify-content:flex-end;">
+          <button id="loginSubmitBtn" class="btn btn-success btn-touch">Unlock Controls</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/js/forensics.js"></script>
+  <script src="/js/killchain.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
